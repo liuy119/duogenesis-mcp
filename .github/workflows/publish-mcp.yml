@@ -1,0 +1,44 @@
+name: Publish to MCP Registry
+
+# 触发：推送形如 v1.0.0 的 tag。
+# 认证方式：GitHub OIDC（id-token），不需要在仓库里存任何长期密钥。
+#
+# ⚠️ 首次运行前请核对 registry 官方 README 的登录子命令：
+#    当前写法为 `mcp-publisher login github-oidc`；
+#    若官方已改名为 `login github --oidc` 或要求 `--token`，改这一行即可，
+#    其余步骤（下载 → 登录 → publish）不变。
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install mcp-publisher
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" \
+            | tar xz mcp-publisher
+          ./mcp-publisher --version
+
+      - name: Validate server.json
+        run: |
+          set -euo pipefail
+          python3 -c "import json,sys; d=json.load(open('server.json')); \
+          assert d.get('name') and d.get('description') and d.get('version'), 'missing required field'; \
+          print('server.json OK:', d['name'], d['version'])"
+
+      - name: Authenticate to MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish
+        run: ./mcp-publisher publish
